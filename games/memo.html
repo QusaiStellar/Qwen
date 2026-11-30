@@ -10,62 +10,179 @@
     font-family:"Segoe UI", "Comic Sans MS", Arial, sans-serif;
     background: linear-gradient(160deg,#d9f3ff 0%,#fde5f3 50%,#fff6d9 100%);
     display:flex; flex-direction:column;
-    align-items:center; justify-content:center; gap:40px;
+    align-items:center; justify-content:center; gap:28px;
   }
   .title {
-    font-size:64px; color:#5b3a8c;
+    font-size:56px; color:#5b3a8c;
     text-shadow:2px 3px 0 rgba(255,255,255,.7);
   }
-  /* ---------- КАРТОЧКИ (заглушка) ---------- */
+  /* ---------- ПОЛЕ КАРТОЧЕК ---------- */
   #cards {
     display:grid; grid-template-columns:repeat(4, 150px);
-    gap:26px;
+    gap:24px;
   }
-  .mcard {
-    width:150px; height:150px; border-radius:26px;
+  .cell { width:150px; height:150px; perspective:900px; cursor:pointer; }
+  .inner {
+    position:relative; width:100%; height:100%;
+    transform-style:preserve-3d;
+    transition:transform .45s cubic-bezier(.4,1.4,.6,1);
+  }
+  .cell.open .inner  { transform:rotateY(180deg); }
+  .cell.match .inner { transform:rotateY(180deg) scale(1.06); }
+  .face {
+    position:absolute; inset:0; border-radius:26px;
+    backface-visibility:hidden; -webkit-backface-visibility:hidden;
+    display:flex; align-items:center; justify-content:center;
+    user-select:none;
+  }
+  .back {
     background:linear-gradient(145deg,#7c5cd6,#5b3a8c);
     box-shadow:0 10px 22px rgba(90,60,140,.35), inset 0 -6px 0 rgba(0,0,0,.18);
-    display:flex; align-items:center; justify-content:center;
-    font-size:70px; color:rgba(255,255,255,.85);
-    cursor:pointer; user-select:none;
-    animation:floaty 2.6s ease-in-out infinite;
+    font-size:64px; color:rgba(255,255,255,.9);
   }
-  .mcard:nth-child(2n){ animation-delay:.4s; }
-  .mcard:nth-child(3n){ animation-delay:.8s; }
-  .mcard:hover { transform:scale(1.08) rotate(-3deg); }
-  @keyframes floaty {
-    0%,100% { transform:translateY(0); }
-    50%     { transform:translateY(-12px); }
+  .front {
+    background:#ffffff;
+    box-shadow:0 10px 22px rgba(90,60,140,.25), inset 0 -6px 0 rgba(0,0,0,.06);
+    font-size:88px; line-height:1;
+    transform:rotateY(180deg);
   }
-  /* ---------- НАДПИСЬ "СКОРО" ---------- */
-  .soon {
-    font-size:44px; font-weight:700; color:#e0559e;
-    background:#ffffffcc; padding:18px 46px; border-radius:40px;
-    box-shadow:0 8px 20px rgba(90,60,140,.18);
-    animation:pulse 1.6s ease-in-out infinite;
+  .cell:hover .back  { filter:brightness(1.12); }
+  .cell.match .front { animation:joy .6s ease; box-shadow:0 0 0 6px #ffd94d, 0 10px 22px rgba(90,60,140,.25); }
+  @keyframes joy {
+    0%   { transform:rotateY(180deg) scale(1); }
+    40%  { transform:rotateY(180deg) scale(1.25) rotate(6deg); }
+    70%  { transform:rotateY(180deg) scale(.95) rotate(-4deg); }
+    100% { transform:rotateY(180deg) scale(1.06); }
   }
-  @keyframes pulse {
-    0%,100% { transform:scale(1); }
-    50%     { transform:scale(1.06); }
+  .cell.wrong .front { animation:shake .5s ease; }
+  @keyframes shake {
+    0%,100% { transform:rotateY(180deg) translateX(0); }
+    20% { transform:rotateY(180deg) translateX(-10px) rotate(-4deg); }
+    40% { transform:rotateY(180deg) translateX(10px) rotate(4deg); }
+    60% { transform:rotateY(180deg) translateX(-8px); }
+    80% { transform:rotateY(180deg) translateX(8px); }
+  }
+  /* ---------- КОНФЕТТИ ---------- */
+  .confetti {
+    position:fixed; top:-60px; z-index:50; pointer-events:none;
+    font-size:44px; animation:fall linear forwards;
+  }
+  @keyframes fall {
+    to { transform:translateY(115vh) rotate(720deg); opacity:.9; }
   }
 </style>
 </head>
 <body>
 
   <div class="title">🃏 Мемо</div>
+  <div id="cards"></div>
 
-  <div id="cards">
-    <div class="mcard">?</div>
-    <div class="mcard">?</div>
-    <div class="mcard">?</div>
-    <div class="mcard">?</div>
-    <div class="mcard">?</div>
-    <div class="mcard">?</div>
-    <div class="mcard">?</div>
-    <div class="mcard">?</div>
-  </div>
+<script>
+"use strict";
+/* ---------- ЗВУК (Web Audio API) ---------- */
+let AC = null;
+function ac(){ if(!AC) AC = new (window.AudioContext||window.webkitAudioContext)(); return AC; }
+function tone(freq, start, dur, type, vol){
+  const a = ac(), o = a.createOscillator(), g = a.createGain();
+  o.type = type || "sine"; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, a.currentTime + start);
+  g.gain.exponentialRampToValueAtTime(vol || .25, a.currentTime + start + .02);
+  g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + start + dur);
+  o.connect(g); g.connect(a.destination);
+  o.start(a.currentTime + start); o.stop(a.currentTime + start + dur + .05);
+}
+const sndFlip   = () => tone(620, 0, .12, "triangle", .18);
+const sndMatch  = () => { tone(523,0,.14,"triangle",.3); tone(659,.12,.14,"triangle",.3); tone(784,.24,.22,"triangle",.3); };
+const sndWrong  = () => { tone(300,0,.15,"sine",.22); tone(240,.14,.2,"sine",.22); };
+const sndWin    = () => { [523,659,784,1047,784,1047].forEach((f,i)=>tone(f,i*.15,.25,"triangle",.3)); };
 
-  <div class="soon">Скоро! 🚧</div>
+/* ---------- ИГРОВАЯ ЛОГИКА ---------- */
+const EMOJIS = ["🐶","🐱","🦁","🐘","🐸","🐵"];
+const board  = document.getElementById("cards");
+let first = null, lock = false, matched = 0;
 
+function shuffle(arr){
+  for(let i = arr.length-1; i>0; i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]] = [arr[j],arr[i]];
+  }
+  return arr;
+}
+
+function build(){
+  const deck = shuffle(shuffle(EMOJIS).concat(shuffle(EMOJIS)));
+  deck.forEach(emoji => {
+    const cell = document.createElement("div");
+    cell.className = "cell";
+    cell.innerHTML =
+      '<div class="inner">' +
+        '<div class="face back">❓</div>' +
+        '<div class="face front">' + emoji + '</div>' +
+      '</div>';
+    cell.dataset.emoji = emoji;
+    cell.addEventListener("click", () => onFlip(cell));
+    board.appendChild(cell);
+  });
+}
+
+function onFlip(cell){
+  if(lock || cell.classList.contains("open") || cell.classList.contains("match")) return;
+  cell.classList.add("open");
+  sndFlip();
+  if(!first){ first = cell; return; }
+
+  const a = first, b = cell;
+  first = null;
+  lock = true;
+
+  if(a.dataset.emoji === b.dataset.emoji){
+    setTimeout(() => {
+      a.classList.add("match"); b.classList.add("match");
+      sndMatch(); spawnHearts(b);
+      matched++;
+      lock = false;
+      if(matched === EMOJIS.length) setTimeout(win, 500);
+    }, 350);
+  } else {
+    setTimeout(() => { b.classList.add("wrong"); a.classList.add("wrong"); sndWrong(); }, 450);
+    setTimeout(() => {
+      a.classList.remove("open","wrong");
+      b.classList.remove("open","wrong");
+      lock = false;
+    }, 1300);
+  }
+}
+
+function spawnHearts(el){
+  const r = el.getBoundingClientRect();
+  for(let i=0;i<3;i++){
+    const h = document.createElement("div");
+    h.textContent = "❤️";
+    h.style.cssText = "position:fixed;z-index:40;pointer-events:none;font-size:34px;left:" +
+      (r.left + r.width/2 - 17 + (Math.random()*60-30)) + "px;top:" + (r.top + 20) + "px;transition:all 1s ease-out;opacity:1;";
+    document.body.appendChild(h);
+    requestAnimationFrame(()=>{ 
+      h.style.transform = "translateY(-90px) scale(1.4)"; h.style.opacity = "0"; });
+    setTimeout(()=>h.remove(), 1100);
+  }
+}
+
+function win(){
+  sndWin();
+  const parts = ["🎉","⭐","🃏","🥳","✨","🎊"];
+  for(let i=0;i<26;i++){
+    const c = document.createElement("div");
+    c.className = "confetti";
+    c.textContent = parts[Math.floor(Math.random()*parts.length)];
+    c.style.left = Math.random()*100 + "vw";
+    c.style.animationDuration = (1.6 + Math.random()*1.6) + "s";
+    c.style.animationDelay = (Math.random()*0.8) + "s";
+    document.body.appendChild(c);
+    setTimeout(()=>c.remove(), 4500);
+  }
+}
+
+build();
+</script>
 </body>
 </html>
