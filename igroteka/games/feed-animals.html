@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>🐶 Покорми животное</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; }
+  body {
+    font-family:"Segoe UI", Arial, sans-serif;
+    background: linear-gradient(#e6f7ff, #d3f5cf);
+    position:relative; user-select:none;
+  }
+  #animals {
+    position:absolute; bottom:40px; left:0; right:0;
+    display:flex; justify-content:center; gap:120px;
+  }
+  .animalBox { text-align:center; }
+  .animal {
+    font-size:160px; line-height:1; cursor:default;
+    filter:drop-shadow(0 10px 8px rgba(0,0,0,.18));
+    transition:transform .15s ease;
+    display:inline-block;
+  }
+  .animal.hungry { animation:wiggle 1.6s ease-in-out infinite; }
+  @keyframes wiggle { 0%,100%{transform:rotate(-4deg);} 50%{transform:rotate(4deg);} }
+  .animalBox.hot .animal { transform:scale(1.12); }
+  .animalBox.eating .animal { animation:munch .5s ease 2; }
+  @keyframes munch { 0%,100%{transform:scale(1);} 50%{transform:scale(1.18,.9);} }
+  .plate {
+    width:170px; height:44px; margin:-14px auto 0;
+    background:#fff; border-radius:50%;
+    box-shadow:0 8px 14px rgba(0,0,0,.15), inset 0 -8px 0 rgba(0,0,0,.06);
+  }
+
+  #foods {
+    position:absolute; top:50px; left:0; right:0;
+    display:flex; justify-content:center; gap:70px;
+  }
+  .food {
+    width:140px; height:140px; border-radius:50%; background:#fff;
+    display:flex; align-items:center; justify-content:center;
+    font-size:90px; cursor:grab; position:relative;
+    box-shadow:0 8px 18px rgba(0,0,0,.2);
+    transition:transform .15s ease;
+  }
+  .food:hover { transform:scale(1.1) rotate(-5deg); }
+  .food.dragging { position:fixed; z-index:100; pointer-events:none; transition:none; transform:scale(1.2); }
+  .food.returning { transition:left .4s cubic-bezier(.34,1.56,.64,1), top .4s cubic-bezier(.34,1.56,.64,1); }
+  .food.eaten { visibility:hidden; }
+
+  .heart {
+    position:fixed; font-size:56px; z-index:120; pointer-events:none;
+    animation:heartUp 1s ease forwards;
+  }
+  @keyframes heartUp { from{opacity:1; transform:translateY(0) scale(.5);} to{opacity:0; transform:translateY(-160px) scale(1.4);} }
+
+  #msg {
+    position:absolute; top:0; left:0; right:0; text-align:center;
+    font-size:46px; font-weight:800; color:#5b3a8c; opacity:0;
+    pointer-events:none; transition:opacity .3s; z-index:60; text-shadow:2px 2px 0 #fff;
+  }
+  #msg.show { opacity:1; animation:bounceMsg .6s ease; }
+  @keyframes bounceMsg { 0%{transform:scale(.4);} 60%{transform:scale(1.2);} 100%{transform:scale(1);} }
+</style>
+</head>
+<body>
+
+<div id="msg"></div>
+<div id="foods"></div>
+<div id="animals"></div>
+
+<script>
+// ---------- Звук ----------
+let ctx=null;
+function ac(){ if(!ctx) ctx=new (window.AudioContext||window.webkitAudioContext)(); if(ctx.state==='suspended')ctx.resume(); return ctx; }
+function tone(f,t0,dur,type='sine',vol=.25){
+  const a=ac(),o=a.createOscillator(),g=a.createGain();
+  o.type=type;o.frequency.value=f;
+  g.gain.setValueAtTime(0.0001,a.currentTime+t0);
+  g.gain.exponentialRampToValueAtTime(vol,a.currentTime+t0+0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001,a.currentTime+t0+dur);
+  o.connect(g);g.connect(a.destination);o.start(a.currentTime+t0);o.stop(a.currentTime+t0+dur+0.05);
+}
+function happySound(kind){ // "спасибо" — разная мелодия для каждого зверя
+  const seqs={ dog:[523,659,784], bunny:[659,784,988], monkey:[784,988,1175] };
+  (seqs[kind]||[523,659,784]).forEach((f,i)=>tone(f,i*0.1,0.3,'triangle',0.28));
+}
+function backSound(){ tone(300,0,0.15,'sine',0.15); tone(240,0.12,0.2,'sine',0.15); }
+function allDone(){ [523,659,784,1047,1319,1568].forEach((f,i)=>tone(f,i*0.12,0.5,'triangle',0.3)); }
+
+// ---------- Данные ----------
+const ANIMALS=[
+  { id:'dog', e:'🐶', food:'🦴' },
+  { id:'bunny', e:'🐰', food:'🥕' },
+  { id:'monkey', e:'🐵', food:'🍌' },
+];
+const foodsEl=document.getElementById('foods');
+const animalsEl=document.getElementById('animals');
+const msgEl=document.getElementById('msg');
+let fed=0;
+
+ANIMALS.forEach(a=>{
+  const box=document.createElement('div');
+  box.className='animalBox'; box.dataset.id=a.id;
+  box.innerHTML='<div class="animal hungry">'+a.e+'</div><div class="plate"></div>';
+  animalsEl.appendChild(box);
+});
+
+// перемешанная еда
+[...ANIMALS].sort(()=>Math.random()-0.5).forEach(a=>{
+  const f=document.createElement('div');
+  f.className='food'; f.textContent=a.food; f.dataset.for=a.id;
+  foodsEl.appendChild(f);
+});
+
+// ---------- Drag ----------
+let drag=null;
+document.addEventListener('mousedown',e=>{
+  const el=e.target.closest('.food');
+  if(!el||el.classList.contains('eaten'))return;
+  e.preventDefault();
+  const r=el.getBoundingClientRect();
+  drag={el,offX:e.clientX-r.left,offY:e.clientY-r.top,homeX:r.left,homeY:r.top};
+  el.classList.remove('returning');
+  el.style.width=r.width+'px'; el.style.height=r.height+'px';
+  el.classList.add('dragging');
+  el.style.left=r.left+'px'; el.style.top=r.top+'px';
+});
+function animalUnder(x,y){
+  for(const b of document.querySelectorAll('.animalBox')){
+    const r=b.getBoundingClientRect();
+    if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom)return b;
+  }
+  return null;
+}
+document.addEventListener('mousemove',e=>{
+  if(!drag)return;
+  drag.el.style.left=(e.clientX-drag.offX)+'px';
+  drag.el.style.top=(e.clientY-drag.offY)+'px';
+  const b=animalUnder(e.clientX,e.clientY);
+  document.querySelectorAll('.animalBox').forEach(x=>x.classList.remove('hot'));
+  if(b)b.classList.add('hot');
+});
+document.addEventListener('mouseup',e=>{
+  if(!drag)return;
+  const el=drag.el, home={x:drag.homeX,y:drag.homeY};
+  drag=null;
+  const b=animalUnder(e.clientX,e.clientY);
+  document.querySelectorAll('.animalBox').forEach(x=>x.classList.remove('hot'));
+
+  if(b && b.dataset.id===el.dataset.for){
+    // ВЕРНО — животное радуется
+    happySound(b.dataset.id);
+    const an=b.querySelector('.animal');
+    an.classList.remove('hungry');
+    b.classList.add('eating');
+    setTimeout(()=>b.classList.remove('eating'),1100);
+    // сердечки
+    const r=b.getBoundingClientRect();
+    for(let i=0;i<4;i++){
+      const h=document.createElement('div');
+      h.className='heart'; h.textContent='❤️';
+      h.style.left=(r.left+r.width/2-28+(Math.random()*80-40))+'px';
+      h.style.top=(r.top+20)+'px';
+      h.style.animationDelay=(i*0.12)+'s';
+      document.body.appendChild(h);
+      setTimeout(()=>h.remove(),1300);
+    }
+    el.classList.remove('dragging');
+    el.classList.add('eaten');
+    fed++;
+    if(fed===ANIMALS.length) celebrate();
+  } else {
+    if(b) backSound(); // накормил не тем — мягкий возврат
+    el.classList.remove('dragging');
+    el.classList.add('returning');
+    el.style.left=home.x+'px'; el.style.top=home.y+'px';
+    setTimeout(()=>{
+      el.classList.remove('returning');
+      el.style.position=''; el.style.left=''; el.style.top='';
+      el.style.width=''; el.style.height='';
+    },450);
+  }
+});
+
+function celebrate(){
+  msgEl.textContent='🎉 Все сытые! Молодец, Лев! 🎉';
+  msgEl.classList.add('show');
+  allDone();
+  for(let i=0;i<24;i++){
+    const s=document.createElement('div');
+    s.textContent=['❤️','🐶','🐰','🐵','⭐'][i%5];
+    s.style.cssText=`position:fixed;font-size:${36+Math.random()*40}px;left:${Math.random()*92}vw;top:-70px;z-index:60;pointer-events:none;transition:top ${1.5+Math.random()}s linear, transform 2s linear;`;
+    document.body.appendChild(s);
+    requestAnimationFrame(()=>{ s.style.top='110vh'; s.style.transform='rotate('+(Math.random()*720-360)+'deg)'; });
+    setTimeout(()=>s.remove(),3000);
+  }
+}
+</script>
+</body>
+</html>
