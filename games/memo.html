@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>🃏 Мемо</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; }
+  body {
+    font-family:"Segoe UI", "Comic Sans MS", Arial, sans-serif;
+    background: linear-gradient(160deg,#d9f3ff 0%,#fde5f3 50%,#fff6d9 100%);
+    display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:40px;
+  }
+  .title {
+    font-size:64px; color:#5b3a8c;
+    text-shadow:2px 3px 0 rgba(255,255,255,.7);
+  }
+  /* ---------- КАРТОЧКИ (заглушка) ---------- */
+  #cards {
+    display:grid; grid-template-columns:repeat(4, 150px);
+    gap:26px;
+  }
+  .mcard {
+    width:150px; height:150px; border-radius:26px;
+    background:linear-gradient(145deg,#7c5cd6,#5b3a8c);
+    box-shadow:0 10px 22px rgba(90,60,140,.35), inset 0 -6px 0 rgba(0,0,0,.18);
+    display:flex; align-items:center; justify-content:center;
+    font-size:70px; color:rgba(255,255,255,.85);
+    cursor:pointer; user-select:none;
+    animation:floaty 2.6s ease-in-out infinite;
+  }
+  .mcard:nth-child(2n){ animation-delay:.4s; }
+  .mcard:nth-child(3n){ animation-delay:.8s; }
+  .mcard:hover { transform:scale(1.08) rotate(-3deg); }
+  @keyframes floaty {
+    0%,100% { transform:translateY(0); }
+    50%     { transform:translateY(-12px); }
+  }
+  /* ---------- НАДПИСЬ "СКОРО" ---------- */
+  .soon {
+    font-size:44px; font-weight:700; color:#e0559e;
+    background:#ffffffcc; padding:18px 46px; border-radius:40px;
+    box-shadow:0 8px 20px rgba(90,60,140,.18);
+    animation:pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%,100% { transform:scale(1); }
+    50%     { transform:scale(1.06); }
+  }
+</style>
+</head>
+<body>
+
+  <div class="title">🃏 Мемо</div>
+
+  <div id="cards">
+    <div class="mcard">?</div>
+    <div class="mcard">?</div>
+    <div class="mcard">?</div>
+    <div class="mcard">?</div>
+    <div class="mcard">?</div>
+    <div class="mcard">?</div>
+    <div class="mcard">?</div>
+    <div class="mcard">?</div>
+  </div>
+
+  <div class="soon">Скоро! 🚧</div>
+
+</body>
+</html>
